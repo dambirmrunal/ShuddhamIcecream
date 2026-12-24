@@ -1,0 +1,51 @@
+name: Unpack site archive
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.rar'
+      - '.github/workflows/unpack.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack archive into the repository root
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(*.rar)
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "No .rar archive found - nothing to do."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unrar || sudo apt-get install -y -qq unar
+          out="$RUNNER_TEMP/site"
+          mkdir -p "$out"
+          for a in "${archives[@]}"; do
+            if command -v unrar >/dev/null; then
+              unrar x -o+ "$a" "$out/"
+            else
+              unar -f -o "$out" "$a"
+            fi
+          done
+          index=$(find "$out" -name index.html -print -quit)
+          if [ -z "$index" ]; then
+            echo "index.html not found inside the archive"
+            exit 1
+          fi
+          cp -a "$(dirname "$index")"/. .
+          touch .nojekyll
+          git rm -q "${archives[@]}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Shuddham website files (unpacked from archive)"
+          git push
